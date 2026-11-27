@@ -6,7 +6,7 @@ import path from 'node:path';
 
 const require = createRequire(import.meta.url);
 const PROJECT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const { JSDOM } = require(path.join(PROJECT_DIR, '..', 'werewolf', 'node_modules', 'jsdom'));
+const { JSDOM } = require('jsdom');
 
 const PORT = 3125;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -179,5 +179,6 @@ main().catch((err) => {
   console.error(err.stack);
   process.exitCode = 1;
 });
+
 
 

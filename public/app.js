@@ -21,6 +21,7 @@
   var online = false;
   var saved = loadSession();
   var lastRound = null;
+  var awaitingReconnect = false;
   var lastLogId = null;
   var toastTimer = null;
 
@@ -100,6 +101,27 @@
     });
   }
 
+  /* ---------------------------- 屏幕常亮 ---------------------------- */
+
+  var wakeLock = null;
+
+  function keepAwake() {
+    try {
+      if (navigator.wakeLock && !wakeLock) {
+        navigator.wakeLock.request('screen').then(function (lock) {
+          wakeLock = lock;
+          lock.addEventListener('release', function () {
+            wakeLock = null;
+          });
+        }).catch(function () {});
+      }
+    } catch (e) {}
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && S) keepAwake();
+  });
+
   /* ------------------------------ 连接 ------------------------------ */
 
   function connect() {
@@ -113,7 +135,8 @@
 
     ws.onopen = function () {
       online = true;
-      if (saved && saved.code && saved.token && !S) {
+      if (saved && saved.code && saved.token) {
+        awaitingReconnect = true;
         net({ type: 'reconnect', code: saved.code, token: saved.token });
       }
       render();
@@ -142,6 +165,7 @@
 
   function handleMessage(msg) {
     if (msg.type === 'state') {
+      awaitingReconnect = false;
       applyState(msg.state);
       return;
     }
@@ -164,11 +188,22 @@
     }
 
     if (msg.type === 'error') {
+      if (awaitingReconnect) {
+        awaitingReconnect = false;
+        saved = null;
+        saveSession(null);
+        S = null;
+        lastRound = null;
+        lastLogId = null;
+        ui.booting = false;
+        toast('原来的房间不存在了，重新开一局吧');
+        render();
+        return;
+      }
       if (ui.booting && !S) {
         saved = null;
         saveSession(null);
         ui.booting = false;
-        toast('原来的房间不存在了');
         render();
         return;
       }
@@ -770,6 +805,7 @@
       if (name.length > 10) return toast('昵称最多 10 个字');
       ui.name = name;
       saveName(name);
+      keepAwake();
 
       if (ui.mode === 'create') {
         net({ type: 'create', name: name });
@@ -951,6 +987,8 @@
     connect();
   })();
 })();
+
+
 
 
 

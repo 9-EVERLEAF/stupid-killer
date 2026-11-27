@@ -56,7 +56,8 @@ stupid-killer/
 ├── test/
 │   ├── e2e.mjs         # 服务端端到端测试（6/7/8 人局、杀错、平票、积分）
 │   ├── edge.mjs        # 边界场景（8 人局容错、断线重连、房主转移、离开）
-│   └── client.mjs      # jsdom 六人全流程联调（本地开发用）
+│   ├── client.mjs      # jsdom 六人全流程联调
+│   └── restart.mjs     # 服务重启后客户端自动回首页
 ├── render.yaml
 └── Dockerfile
 ```
@@ -64,8 +65,9 @@ stupid-killer/
 ## 测试
 
 ```bash
-npm test            # 服务端 43 + 边界 18 项断言
-npm run test:client # 需要本地有 jsdom，当前指向 ../werewolf/node_modules/jsdom
+npm test              # 服务端 43 + 边界 18 项断言
+npm run test:client   # 6 个真实页面跑完一整局（16 项断言）
+node test/restart.mjs # 服务重启后的恢复（4 项断言）
 ```
 
 ## 已知限制
@@ -74,4 +76,6 @@ npm run test:client # 需要本地有 jsdom，当前指向 ../werewolf/node_modu
 - 投票要求所有有票的玩家都投完；有人掉线时房主可以点“跳过离线玩家”。
 - 3 轮平票仍无法分出结果时判 BOSS 获胜（规则里没写死，可按需要改 `server.js` 的 `MAX_VOTE_ROUNDS`）。
 - 没有观战模式；出局玩家留在页面里看结果，但不能投票。
+
+
 

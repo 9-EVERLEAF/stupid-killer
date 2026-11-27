@@ -1,4 +1,4 @@
-{
+﻿{
   "name": "stupid-killer",
   "version": "1.0.0",
   "private": true,
@@ -10,9 +10,13 @@
     "test:client": "node test/client.mjs"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "dependencies": {
     "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1"
   }
 }
+

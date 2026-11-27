@@ -1,13 +1,14 @@
-services:
+﻿services:
   - type: web
     name: stupid-killer
     runtime: node
     plan: free
     region: singapore
-    buildCommand: npm install
+    buildCommand: npm install --omit=dev
     startCommand: npm start
     healthCheckPath: /health
     autoDeploy: true
     envVars:
       - key: NODE_VERSION
         value: 20.11.0
+

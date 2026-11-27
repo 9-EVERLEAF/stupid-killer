@@ -1,0 +1,18 @@
+{
+  "name": "stupid-killer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "笨蛋杀手 · 6-8 人联机社交推理游戏",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/e2e.mjs && node test/edge.mjs",
+    "test:client": "node test/client.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

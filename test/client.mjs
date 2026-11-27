@@ -139,6 +139,8 @@ async function main() {
     click(killer, '[data-act="confirmKill"]');
 
     await waitFor(() => wins.every((w) => state(w).phase === 'voting'), '击杀后进入投票');
+    ok(wins.every((w) => w.document.querySelector('.announce.hit')), '击杀成功出现全屏播报');
+    ok(wins.every((w) => w.document.querySelector('[data-act="toggleMute"]')), '每个页面都有静音按钮');
     ok(wins.every((w) => w.document.body.textContent.includes('投票放逐 BOSS') || w.document.body.textContent.includes('没有投票权')), '投票界面渲染');
 
     const voters = wins.filter((w) => state(w).me.canVote);
@@ -156,6 +158,8 @@ async function main() {
     await waitFor(() => wins.every((w) => state(w).phase === 'result'), '出结果');
     ok(wins.every((w) => w.document.body.textContent.includes('平民胜利')), '页面显示平民胜利');
     ok(wins.every((w) => w.document.body.textContent.includes('身份揭晓')), '结算页揭晓身份');
+    ok(wins.every((w) => w.document.querySelectorAll('.tally-row').length > 0), '结算页显示票型');
+    ok(wins.every((w) => w.document.querySelector('.announce')), '投票结果全屏播报');
     ok(state(host).game.result.votedId === state(boss).me.id, 'BOSS 被投出');
 
     click(host, '[data-act="nextRound"]');
@@ -179,6 +183,7 @@ main().catch((err) => {
   console.error(err.stack);
   process.exitCode = 1;
 });
+
 
 
 

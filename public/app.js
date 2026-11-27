@@ -35,8 +35,13 @@
     killPick: null,
     votePick: null,
     rulesOpen: false,
-    roleOpen: false
+    roleOpen: false,
+    announce: null
   };
+
+  var announceTimer = null;
+  var muted = loadMuted();
+  var audioCtx = null;
 
   /* ------------------------------ 小工具 ------------------------------ */
 
@@ -101,6 +106,12 @@
     });
   }
 
+  function vibrate(pattern) {
+    try {
+      if (navigator.vibrate) navigator.vibrate(pattern);
+    } catch (e) {}
+  }
+
   /* ---------------------------- 屏幕常亮 ---------------------------- */
 
   var wakeLock = null;
@@ -121,6 +132,89 @@
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible' && S) keepAwake();
   });
+
+  /* ------------------------------ 音效 ------------------------------ */
+
+  function loadMuted() {
+    try {
+      return localStorage.getItem('sk-muted') === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function saveMuted() {
+    try {
+      localStorage.setItem('sk-muted', muted ? '1' : '0');
+    } catch (e) {}
+  }
+
+  function ensureAudio() {
+    if (muted) return false;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    try {
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function beep(freq, delay, dur, type, vol) {
+    if (!audioCtx) return;
+    var t0 = audioCtx.currentTime + delay;
+    var osc = audioCtx.createOscillator();
+    var gain = audioCtx.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.setValueAtTime(freq, t0);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(vol || 0.14, t0 + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.06);
+  }
+
+  function sfxHit() {
+    if (!ensureAudio()) return;
+    beep(150, 0, 0.2, 'sine', 0.28);
+    beep(70, 0.06, 0.32, 'sine', 0.24);
+  }
+
+  function sfxMiss() {
+    if (!ensureAudio()) return;
+    beep(330, 0, 0.1, 'square', 0.06);
+    beep(250, 0.13, 0.14, 'square', 0.06);
+  }
+
+  function sfxVote() {
+    if (!ensureAudio()) return;
+    beep(392, 0, 0.35, 'triangle', 0.1);
+    beep(523, 0.05, 0.35, 'triangle', 0.09);
+    beep(659, 0.1, 0.45, 'triangle', 0.08);
+  }
+
+  function sfxReveal() {
+    if (!ensureAudio()) return;
+    beep(523, 0, 0.16, 'sine', 0.1);
+    beep(784, 0.09, 0.26, 'sine', 0.08);
+  }
+
+  function announce(kind, icon, kicker, name, sub) {
+    ui.announce = { kind: kind, icon: icon, kicker: kicker, name: name, sub: sub };
+    clearTimeout(announceTimer);
+    announceTimer = setTimeout(function () {
+      ui.announce = null;
+      render();
+    }, 2900);
+  }
+
+  document.addEventListener('pointerdown', function () {
+    ensureAudio();
+  }, { once: true });
 
   /* ------------------------------ 连接 ------------------------------ */
 
@@ -178,6 +272,8 @@
     }
 
     if (msg.type === 'left') {
+      ui.announce = null;
+      clearTimeout(announceTimer);
       saved = null;
       saveSession(null);
       S = null;
@@ -223,11 +319,22 @@
       newTargetId = state.me.target;
     }
 
+    var shotEvent = null;
+    if (prev && state.game && state.game.lastShot) {
+      var prevAt = prev.game && prev.game.lastShot ? prev.game.lastShot.at : 0;
+      if (state.game.lastShot.at !== prevAt) shotEvent = state.game.lastShot;
+    }
+
+    var voteEvent =
+      prev && prev.phase !== 'result' && state.phase === 'result' ? state.game.result : null;
+
     S = state;
     ui.booting = false;
 
     if (state.phase === 'reveal' && roundChanged) {
       ui.revealed = false;
+      ui.announce = null;
+      clearTimeout(announceTimer);
     }
     if (roundChanged) {
       lastRound = state.game.round;
@@ -251,10 +358,45 @@
       ? state.game.log[state.game.log.length - 1]
       : null;
     if (latest && latest.id !== lastLogId) {
-      if (lastLogId !== null && (latest.kind === 'hit' || latest.kind === 'miss')) {
-        toast(latest.text);
-      }
       lastLogId = latest.id;
+    }
+
+    if (voteEvent && voteEvent.votedId) {
+      var votedPlayer = (state.players || []).find(function (p) { return p.id === voteEvent.votedId; });
+      var votedRole = votedPlayer ? ROLES[votedPlayer.role] : null;
+      if (votedRole) {
+        announce(
+          voteEvent.winner === 'civ' ? 'good' : 'bad',
+          '🗳️',
+          '投票结果',
+          votedPlayer.name + ' 被放逐',
+          '身份：' + votedRole.name
+        );
+        sfxVote();
+        vibrate([50, 60, 120]);
+      }
+    } else if (shotEvent) {
+      if (shotEvent.kind === 'hit') {
+        announce(
+          'hit',
+          '🔪',
+          '击杀成功',
+          shotEvent.name,
+          '目标 ' + shotEvent.kills + ' / ' + shotEvent.required + ' · 还剩 ' + shotEvent.shotsLeft + ' 颗子弹'
+        );
+        sfxHit();
+        vibrate([40, 50, 90]);
+      } else {
+        announce(
+          'miss',
+          '💨',
+          '杀错了',
+          shotEvent.name,
+          '平安无事 · 还剩 ' + shotEvent.shotsLeft + ' 颗子弹'
+        );
+        sfxMiss();
+        vibrate([30, 60, 30]);
+      }
     }
 
     render();
@@ -262,7 +404,7 @@
     if (newTargetId) {
       var tp = (state.players || []).find(function (p) { return p.id === newTargetId; });
       toast('新目标：' + (tp ? tp.name : newTargetId + ' 号'));
-      if (navigator.vibrate) { try { navigator.vibrate(30); } catch (e) {} }
+      vibrate(30);
     }
   }
 
@@ -276,6 +418,7 @@
       html = viewByPhase();
       if (ui.rulesOpen) html += viewRules();
       if (ui.roleOpen) html += viewRoleSheet();
+      if (ui.announce) html += viewAnnounce();
     }
     app.innerHTML = html;
     document.body.dataset.phase = S ? S.phase : 'home';
@@ -394,6 +537,7 @@
         '<div class="room"><span class="room-label">房间</span><b>' + S.code + '</b></div>' +
         '<div class="topbar-right">' +
           (phaseLabel ? '<span class="phase-tag">' + esc(phaseLabel) + '</span>' : '') +
+          '<button class="icon-btn" data-act="toggleMute" aria-label="' + (muted ? '开启声音' : '关闭声音') + '">' + (muted ? '🔇' : '🔊') + '</button>' +
           '<button class="btn ghost sm" data-act="copy">复制邀请</button>' +
         '</div>' +
       '</div>';
@@ -725,6 +869,7 @@
             (civWin ? '所有平民 +2 分' : 'BOSS 和杀手各 +3 分') +
           '</p>' +
         '</div>' +
+        tallyPanel(res) +
         '<div class="panel">' +
           '<div class="panel-head"><span>身份揭晓</span><span class="count">第 ' + S.game.round + ' 局</span></div>' +
           '<div class="roster">' + roster + '</div>' +
@@ -742,6 +887,40 @@
           ? '<button class="btn primary xl" data-act="nextRound">再来一局</button>'
           : '<div class="wait">等待房主开始下一局</div>') +
         '<div class="center"><button class="link" data-act="leave">离开房间</button></div>' +
+      '</div>';
+  }
+
+  function tallyPanel(res) {
+    var tally = (res && res.tally) || {};
+    var entries = Object.keys(tally)
+      .map(function (id) { return { id: Number(id), n: tally[id] }; })
+      .sort(function (a, b) { return b.n - a.n; });
+    if (!entries.length) return '';
+    var max = entries[0].n || 1;
+    var total = entries.reduce(function (sum, e) { return sum + e.n; }, 0);
+    return '' +
+      '<div class="panel">' +
+        '<div class="panel-head"><span>票型</span><span class="count">共 ' + total + ' 票</span></div>' +
+        entries.map(function (e) {
+          var p = playerById(e.id);
+          return '' +
+            '<div class="tally-row">' +
+              '<span class="tname">' + (p ? esc(p.name) : e.id + ' 号') + '</span>' +
+              '<span class="tally-bar"><i style="width:' + Math.round((e.n / max) * 100) + '%"></i></span>' +
+              '<span class="tcount">' + e.n + ' 票</span>' +
+            '</div>';
+        }).join('') +
+      '</div>';
+  }
+
+  function viewAnnounce() {
+    var a = ui.announce;
+    return '' +
+      '<div class="announce ' + a.kind + '">' +
+        '<div class="ann-icon">' + a.icon + '</div>' +
+        '<div class="ann-kicker">' + esc(a.kicker) + '</div>' +
+        '<div class="ann-name">' + esc(a.name) + '</div>' +
+        '<div class="ann-sub">' + esc(a.sub) + '</div>' +
       '</div>';
   }
 
@@ -825,6 +1004,7 @@
 
     revealRole: function () {
       ui.revealed = true;
+      sfxReveal();
       render();
     },
 
@@ -876,6 +1056,16 @@
       var target = ui.votePick;
       ui.votePick = null;
       net({ type: 'vote', targetId: target });
+      render();
+    },
+
+    toggleMute: function () {
+      muted = !muted;
+      saveMuted();
+      if (!muted) {
+        ensureAudio();
+        beep(660, 0, 0.1, 'sine', 0.08);
+      }
       render();
     },
 
@@ -987,6 +1177,11 @@
     connect();
   })();
 })();
+
+
+
+
+
 
 
 

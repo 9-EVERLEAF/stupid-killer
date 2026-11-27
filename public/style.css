@@ -652,3 +652,106 @@ h1, h2, h3, p { margin: 0; }
   .sheet .rolecard { box-shadow: none; }
   .sheet .rolecard .rc-name { font-size: 30px; }
   .wait::after { content: "…"; }
+
+/* ---------------- 全屏播报 / 票型 / 静音 ---------------- */
+.icon-btn {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(246, 234, 210, .05);
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.announce {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  background: radial-gradient(circle at 50% 42%, rgba(217, 68, 56, .30), rgba(10, 6, 5, .95) 62%);
+  animation: annIn .26s ease both, annOut .45s 2.4s ease both;
+}
+.announce.miss {
+  background: radial-gradient(circle at 50% 42%, rgba(232, 192, 125, .18), rgba(10, 6, 5, .95) 62%);
+}
+.announce.good {
+  background: radial-gradient(circle at 50% 42%, rgba(232, 192, 125, .22), rgba(10, 6, 5, .95) 62%);
+}
+.announce.bad {
+  background: radial-gradient(circle at 50% 42%, rgba(217, 68, 56, .28), rgba(10, 6, 5, .95) 62%);
+}
+.announce .ann-icon {
+  font-size: 64px;
+  line-height: 1;
+  filter: drop-shadow(0 12px 30px rgba(0, 0, 0, .65));
+}
+.announce .ann-kicker {
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: .2em;
+  text-indent: .2em;
+}
+.announce.hit .ann-kicker { color: #f4685b; }
+.announce.miss .ann-kicker { color: var(--gold); }
+.announce.good .ann-kicker { color: var(--paper); }
+.announce.bad .ann-kicker { color: #f09a92; }
+.announce .ann-name {
+  font-size: 42px;
+  font-weight: 900;
+  color: var(--paper);
+  text-shadow: 0 10px 40px rgba(0, 0, 0, .5);
+}
+.announce .ann-sub {
+  font-size: 12.5px;
+  color: #b9a99a;
+  letter-spacing: .06em;
+}
+@keyframes annIn {
+  from { opacity: 0; transform: scale(.95); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes annOut { to { opacity: 0; } }
+
+.tally-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: #c3b4a5;
+}
+.tally-row .tname {
+  min-width: 58px;
+  max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tally-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 6px;
+  background: rgba(246, 234, 210, .08);
+  overflow: hidden;
+}
+.tally-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #8a5a3a, #e0a86a);
+}
+.tally-row .tcount {
+  min-width: 40px;
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}

@@ -255,6 +255,7 @@ function stateFor(room, p) {
             tieCandidates: g.tieCandidates,
             votedCount,
             voterCount: voters.length,
+            lastShot: g.lastShot || null,
             result: g.result
           }
         : null
@@ -313,6 +314,7 @@ function beginGame(room) {
     tieCandidates: null,
     action: pick(ACTIONS),
     log: [],
+    lastShot: null,
     result: null
   };
   room.game.targetId = pickTarget(room);
@@ -608,6 +610,16 @@ function handleKill(ws, targetId) {
       finishGame(room, 'civ', null, {});
     }
   }
+
+  g.lastShot = {
+    kind: correct ? 'hit' : 'miss',
+    targetId: target.id,
+    name: target.name,
+    kills: g.kills,
+    required: g.required,
+    shotsLeft: g.shotsLeft,
+    at: Date.now()
+  };
 
   broadcast(room);
 }

@@ -152,6 +152,7 @@ async function main() {
       killer.send({ type: 'kill', targetId });
       await clients[0].waitPhase('voting');
       ok(clients[0].state.game.kills === 1, '击杀成功并进入投票');
+      ok(clients[0].state.game.lastShot && clients[0].state.game.lastShot.kind === 'hit', '击杀结果随状态下发（用于全屏播报）');
       ok(clients[0].state.players.find((p) => p.id === targetId).alive === false, '目标已出局');
 
       // 杀手没有投票权
@@ -203,6 +204,7 @@ async function main() {
       killer.send({ type: 'kill', targetId: wrong });
       await killer.waitFor((s) => s.game.shotsLeft === 1);
       ok(killer.state.players.find((p) => p.id === wrong).alive === true, '杀错的人没有出局');
+      ok(killer.state.game.lastShot.kind === 'miss', '杀错结果随状态下发');
       ok(killer.state.game.kills === 0, '击杀进度没有增加');
 
       // 再错一次，子弹归零
@@ -330,5 +332,6 @@ main().catch((err) => {
   console.error(err.stack);
   process.exitCode = 1;
 });
+
 
 

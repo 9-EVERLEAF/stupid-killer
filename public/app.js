@@ -21,6 +21,7 @@
   var online = false;
   var saved = loadSession();
   var lastRound = null;
+  var lastRenderedPhase = null;
   var awaitingReconnect = false;
   var lastLogId = null;
   var toastTimer = null;
@@ -34,6 +35,8 @@
     killOpen: false,
     killPick: null,
     votePick: null,
+    voteSent: false,
+    killSent: false,
     rulesOpen: false,
     roleOpen: false,
     announce: null
@@ -303,6 +306,11 @@
         render();
         return;
       }
+      if (ui.killSent || ui.voteSent) {
+        ui.killSent = false;
+        ui.voteSent = false;
+        render();
+      }
       toast(msg.message || '操作失败');
     }
   }
@@ -342,10 +350,14 @@
     if (state.phase !== 'hunting') {
       ui.killOpen = false;
       ui.killPick = null;
+      ui.killSent = false;
     }
     if (state.phase !== 'voting') {
       ui.votePick = null;
+      ui.voteSent = false;
     }
+    if (state.me && state.me.hasVoted) ui.voteSent = false;
+    if (shotEvent) ui.killSent = false;
     if (state.phase !== 'reveal' && state.phase !== 'hunting' && state.phase !== 'voting') {
       ui.roleOpen = false;
     }
@@ -421,7 +433,13 @@
       if (ui.announce) html += viewAnnounce();
     }
     app.innerHTML = html;
-    document.body.dataset.phase = S ? S.phase : 'home';
+    var phaseKey = S ? S.phase : 'home';
+    if (phaseKey !== lastRenderedPhase) {
+      lastRenderedPhase = phaseKey;
+      var screenEl = app.querySelector('.screen');
+      if (screenEl) screenEl.classList.add('enter');
+    }
+    document.body.dataset.phase = phaseKey;
     if (S && !online) {
       var screen = app.querySelector('.screen');
       if (screen) screen.insertAdjacentHTML('afterbegin', offlineBar());
@@ -696,7 +714,9 @@
     var actionBtn = !me.alive
       ? '<div class="notice-box">你已出局，不能发言<br>安静看着接下来发生的事</div>'
       : isKiller
-        ? '<button class="kill-btn" data-act="openKill">我要杀人</button>'
+        ? (ui.killSent
+            ? '<div class="wait">已上报，等待判定</div>'
+            : '<button class="kill-btn" data-act="openKill">我要杀人</button>')
         : '<div class="wait">等待杀手动手</div>';
 
     return '' +
@@ -775,7 +795,7 @@
     }
 
     var body = '';
-    if (me.canVote && !me.hasVoted) {
+    if (me.canVote && !me.hasVoted && !ui.voteSent) {
       body = '' +
         '<div class="players">' +
           candidates.map(function (p) {
@@ -790,12 +810,12 @@
           (ui.votePick ? '投给 ' + esc((playerById(ui.votePick) || {}).name || '') : '选择你要投的人') +
         '</button>' +
         '<p class="center" style="font-size:11px;color:var(--muted)">不能弃票，不能投自己</p>';
-    } else if (me.hasVoted) {
+    } else if (me.hasVoted || ui.voteSent) {
       body = '' +
         '<div class="panel center">' +
           '<div style="font-size:34px">🗳️</div>' +
-          '<p style="font-size:14px">你的票已经投出</p>' +
-          '<p style="font-size:12px;color:var(--muted)">等待其他玩家 · ' + g.votedCount + ' / ' + g.voterCount + '</p>' +
+          '<p style="font-size:14px">' + (me.hasVoted ? '你的票已经投出' : '正在提交你的票') + '</p>' +
+          '<p style="font-size:12px;color:var(--muted)">' + (me.hasVoted ? '等待其他玩家 · ' + g.votedCount + ' / ' + g.voterCount : '马上就好') + '</p>' +
         '</div>';
     } else {
       body = '' +
@@ -971,6 +991,30 @@
 
   /* ------------------------------ 交互 ------------------------------ */
 
+  function selectPick(kind, el) {
+    var id = Number(el.dataset.id);
+    if (kind === 'kill') ui.killPick = id;
+    else ui.votePick = id;
+
+    var parent = el.parentNode;
+    if (parent) {
+      var cards = parent.querySelectorAll('.pcard');
+      for (var i = 0; i < cards.length; i++) {
+        cards[i].classList.toggle('sel', cards[i] === el);
+      }
+    }
+
+    var p = playerById(id);
+    var name = p ? p.name : id + ' 号';
+    var selector = kind === 'kill' ? '[data-act="confirmKill"]' : '[data-act="confirmVote"]';
+    var btn = document.querySelector(selector);
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = (kind === 'kill' ? '确认击杀 ' : '投给 ') + name;
+    }
+    vibrate(8);
+  }
+
   var ACTIONS = {
     mode: function (el) {
       ui.mode = el.dataset.mode;
@@ -1033,8 +1077,7 @@
     },
 
     pickKill: function (el) {
-      ui.killPick = Number(el.dataset.id);
-      render();
+      selectPick('kill', el);
     },
 
     confirmKill: function () {
@@ -1042,19 +1085,20 @@
       var target = ui.killPick;
       ui.killOpen = false;
       ui.killPick = null;
+      ui.killSent = true;
       net({ type: 'kill', targetId: target });
       render();
     },
 
     pickVote: function (el) {
-      ui.votePick = Number(el.dataset.id);
-      render();
+      selectPick('vote', el);
     },
 
     confirmVote: function () {
       if (!ui.votePick) return;
       var target = ui.votePick;
       ui.votePick = null;
+      ui.voteSent = true;
       net({ type: 'vote', targetId: target });
       render();
     },
@@ -1177,6 +1221,10 @@
     connect();
   })();
 })();
+
+
+
+
 
 
 

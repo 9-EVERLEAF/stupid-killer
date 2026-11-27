@@ -131,7 +131,8 @@ async function main() {
     ok(boss.document.body.textContent.includes('当前击杀目标'), 'BOSS 页面显示目标');
     const target = state(boss).me.target;
     ok(killer.document.body.textContent.includes('我要杀人'), '杀手看到击杀按钮');
-    ok(host.document.body.textContent.includes('等待杀手动手'), '平民看到等待提示');
+    const civWin = wins.find((w) => state(w).me.role === 'civ');
+    ok(civWin.document.body.textContent.includes('等待杀手动手'), '平民看到等待提示');
 
     click(killer, '[data-act="openKill"]');
     await waitFor(() => killer.document.querySelector('[data-act="pickKill"]'), '打开击杀面板');
@@ -183,6 +184,7 @@ main().catch((err) => {
   console.error(err.stack);
   process.exitCode = 1;
 });
+
 
 
 

@@ -1,9 +1,10 @@
-'use strict';
+﻿'use strict';
 
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { WebSocketServer } = require('ws');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -151,9 +152,33 @@ function serveStatic(req, res) {
       return;
     }
     const ext = path.extname(filePath).toLowerCase();
+    const compressible = ['.html', '.css', '.js', '.json', '.svg'].indexOf(ext) >= 0;
+    const acceptsGzip = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+
+    if (compressible && acceptsGzip) {
+      fs.readFile(filePath, (readErr, buf) => {
+        if (readErr) {
+          res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('500');
+          return;
+        }
+        const gz = zlib.gzipSync(buf, { level: 6 });
+        res.writeHead(200, {
+          'Content-Type': MIME[ext] || 'application/octet-stream',
+          'Cache-Control': 'no-cache',
+          'Content-Encoding': 'gzip',
+          'Vary': 'Accept-Encoding',
+          'Content-Length': gz.length,
+          'X-Content-Type-Options': 'nosniff'
+        });
+        res.end(gz);
+      });
+      return;
+    }
+
     res.writeHead(200, {
       'Content-Type': MIME[ext] || 'application/octet-stream',
-      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=300',
+      'Cache-Control': 'no-cache',
       'X-Content-Type-Options': 'nosniff'
     });
     fs.createReadStream(filePath).pipe(res);
@@ -779,4 +804,5 @@ setInterval(() => {
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`笨蛋杀手 server listening on http://0.0.0.0:${PORT}`);
 });
+
 

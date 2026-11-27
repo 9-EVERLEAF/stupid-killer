@@ -34,7 +34,7 @@ npm start
 3. **New → Web Service**，连接这个仓库。
 4. 设置：
    - Language: `Node`
-   - Build Command: `npm install`
+   - Build Command: `npm install --omit=dev`
    - Start Command: `npm start`
    - Instance Type: `Free`
    - Region: `Singapore`
@@ -76,6 +76,7 @@ node test/restart.mjs # 服务重启后的恢复（4 项断言）
 - 投票要求所有有票的玩家都投完；有人掉线时房主可以点“跳过离线玩家”。
 - 3 轮平票仍无法分出结果时判 BOSS 获胜（规则里没写死，可按需要改 `server.js` 的 `MAX_VOTE_ROUNDS`）。
 - 没有观战模式；出局玩家留在页面里看结果，但不能投票。
+
 
 
 

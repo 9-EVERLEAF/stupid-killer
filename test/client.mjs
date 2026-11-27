@@ -88,6 +88,17 @@ async function main() {
     console.log('\n[客户端] 6 人完整流程');
 
     const host = await openPlayer('阿明');
+    ok(host.document.body.textContent.includes('怎么玩'), '首页有规则入口');
+    click(host, '[data-act="rules"]');
+    await waitFor(() => host.document.querySelector('.sheet.rules'), '打开规则弹层');
+    ok(host.document.querySelector('.sheet.rules h3').textContent.includes('玩法'), '规则内容已渲染');
+    click(host, '[data-act="closeSheet"]');
+    await waitFor(() => !host.document.querySelector('.mask'), '关闭规则弹层');
+    click(host, '[data-act="rules"]');
+    await waitFor(() => host.document.querySelector('.sheet.rules'), '再次打开规则');
+    click(host, '.mask');
+    await waitFor(() => !host.document.querySelector('.mask'), '点击遮罩关闭规则');
+
     click(host, '[data-act="enter"]');
     await waitFor(() => state(host) && state(host).phase === 'lobby', '房主进入大厅');
     const code = state(host).code;
@@ -184,6 +195,10 @@ main().catch((err) => {
   console.error(err.stack);
   process.exitCode = 1;
 });
+
+
+
+
 
 
 

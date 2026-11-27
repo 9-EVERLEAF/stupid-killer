@@ -428,10 +428,10 @@
       html = ui.booting ? viewBooting() : viewHome();
     } else {
       html = viewByPhase();
-      if (ui.rulesOpen) html += viewRules();
       if (ui.roleOpen) html += viewRoleSheet();
       if (ui.announce) html += viewAnnounce();
     }
+    if (ui.rulesOpen) html += viewRules();
     app.innerHTML = html;
     var phaseKey = S ? S.phase : 'home';
     if (phaseKey !== lastRenderedPhase) {
@@ -755,7 +755,7 @@
     var picked = ui.killPick ? playerById(ui.killPick) : null;
 
     return '' +
-      '<div class="mask" data-act="closeSheet">' +
+      '<div class="mask" data-act="closeMask">' +
         '<div class="sheet">' +
           '<h3>选择你要杀的人</h3>' +
           '<p class="sub2">先在现场大声说出目标，再在这里确认。系统会立刻公布结果。</p>' +
@@ -948,7 +948,7 @@
 
   function viewRules() {
     return '' +
-      '<div class="mask" data-act="closeSheet">' +
+      '<div class="mask" data-act="closeMask">' +
         '<div class="sheet rules">' +
           '<h3>笨蛋杀手 · 玩法</h3>' +
           '<p class="sub2">6–8 人，一人一台手机，线上线下一起玩。</p>' +
@@ -981,7 +981,7 @@
     if (!S || !S.me || !S.me.role) return '';
     var me = S.me;
     return '' +
-      '<div class="mask" data-act="closeSheet">' +
+      '<div class="mask" data-act="closeMask">' +
         '<div class="sheet">' +
           roleCard(me, true) +
           '<button class="btn ghost xl" data-act="closeSheet">收起来</button>' +
@@ -1135,6 +1135,15 @@
       render();
     },
 
+    closeMask: function (el, e) {
+      if (e.target !== el) return;
+      ui.rulesOpen = false;
+      ui.roleOpen = false;
+      ui.killOpen = false;
+      ui.killPick = null;
+      render();
+    },
+
     closeSheet: function () {
       ui.rulesOpen = false;
       ui.roleOpen = false;
@@ -1176,7 +1185,6 @@
     var el = e.target.closest('[data-act]');
     if (!el) return;
     var act = el.dataset.act;
-    if (act === 'closeSheet' && e.target.closest('.sheet')) return;
     var fn = ACTIONS[act];
     if (!fn) return;
     e.preventDefault();
@@ -1221,6 +1229,7 @@
     connect();
   })();
 })();
+
 
 
 

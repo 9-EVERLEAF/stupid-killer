@@ -39,8 +39,12 @@
     killSent: false,
     rulesOpen: false,
     roleOpen: false,
-    announce: null
+    announce: null,
+    profile: null
   };
+
+  ui.profile = loadProfile();
+  saveProfile(ui.profile);
 
   var announceTimer = null;
   var muted = loadMuted();
@@ -76,6 +80,64 @@
     try {
       localStorage.setItem('sk-name', name);
     } catch (e) {}
+  }
+
+  function newPlayerId() {
+    try {
+      if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
+    } catch (e) {}
+    return 'p-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  }
+
+  function loadProfile() {
+    var base = { v: 1, id: newPlayerId(), total: 0, games: {}, applied: {}, updatedAt: Date.now() };
+    try {
+      var raw = localStorage.getItem('sk-profile');
+      if (!raw) return base;
+      var p = JSON.parse(raw);
+      if (!p || typeof p !== 'object') return base;
+      return {
+        v: 1,
+        id: p.id || base.id,
+        total: Number(p.total) || 0,
+        games: p.games && typeof p.games === 'object' ? p.games : {},
+        applied: p.applied && typeof p.applied === 'object' ? p.applied : {},
+        updatedAt: p.updatedAt || Date.now()
+      };
+    } catch (e) {
+      return base;
+    }
+  }
+
+  function saveProfile(profile) {
+    try {
+      localStorage.setItem('sk-profile', JSON.stringify(profile));
+    } catch (e) {}
+  }
+
+  function applyLifetimeScore(state) {
+    if (!state || state.phase !== 'result' || !state.game || !state.game.result) return;
+    var deltas = state.game.result.deltas || {};
+    var delta = deltas[state.me.id] || 0;
+    if (!delta) return;
+
+    var key = state.game.id || state.code + ':' + state.game.round;
+    var profile = ui.profile || loadProfile();
+    if (profile.applied[key]) return;
+
+    profile.applied[key] = 1;
+    profile.total += delta;
+    profile.games.killer = (profile.games.killer || 0) + delta;
+    profile.updatedAt = Date.now();
+
+    var keys = Object.keys(profile.applied);
+    if (keys.length > 120) {
+      for (var i = 0; i < keys.length - 100; i++) delete profile.applied[keys[i]];
+    }
+
+    ui.profile = profile;
+    saveProfile(profile);
+    toast('累计积分 +' + delta + '，现在 ' + profile.total + ' 分');
   }
 
   function esc(value) {
@@ -341,6 +403,7 @@
 
     S = state;
     ui.booting = false;
+    applyLifetimeScore(state);
 
     if (state.phase === 'reveal' && roundChanged) {
       ui.revealed = false;
@@ -514,6 +577,7 @@
   function viewBooting() {
     return '' +
       '<div class="screen home">' +
+        profileCard() +
         '<div class="hero">' +
           '<div class="stamp"><span>杀</span></div>' +
           '<h1 class="title">笨蛋杀手</h1>' +
@@ -522,10 +586,27 @@
       '</div>';
   }
 
+  function profileCard() {
+    var profile = ui.profile || { total: 0, games: {} };
+    var total = profile.total || 0;
+    var sub = total > 0
+      ? '笨蛋杀手 ' + (profile.games.killer || 0) + ' 分 · 保存在这台手机'
+      : '还没有积分，开一局吧 · 保存在这台手机';
+    return '' +
+      '<div class="profile">' +
+        '<div>' +
+          '<div class="profile-cap">我的累计积分</div>' +
+          '<div class="profile-sub">' + sub + '</div>' +
+        '</div>' +
+        '<div class="profile-num">' + total + '</div>' +
+      '</div>';
+  }
+
   function viewHome() {
     var join = ui.mode === 'join';
     return '' +
       '<div class="screen home">' +
+        profileCard() +
         '<div class="hero">' +
           '<div class="stamp"><span>杀</span></div>' +
           '<h1 class="title">笨蛋杀手</h1>' +
@@ -607,7 +688,7 @@
     var list = S.players.slice().sort(function (a, b) { return b.score - a.score; });
     return '' +
       '<div class="panel">' +
-        '<div class="panel-head"><span>积分</span><span class="count">跨局累计</span></div>' +
+        '<div class="panel-head"><span>本房积分</span><span class="count">房间内累计</span></div>' +
         '<div class="score-table">' +
           list.map(function (p) {
             return '<div class="srow"><span>' + esc(p.name) + '</span><span class="pts">' + p.score + '</span></div>';
@@ -932,12 +1013,13 @@
           '</p>' +
         '</div>' +
         tallyPanel(res) +
+        '<div class="notice-box">我的累计积分：<b>' + ((ui.profile && ui.profile.total) || 0) + '</b> 分 · 保存在这台手机</div>' +
         '<div class="panel">' +
           '<div class="panel-head"><span>身份揭晓</span><span class="count">第 ' + S.game.round + ' 局</span></div>' +
           '<div class="roster">' + roster + '</div>' +
         '</div>' +
         '<div class="panel">' +
-          '<div class="panel-head"><span>总积分</span><span class="count">跨局累计</span></div>' +
+          '<div class="panel-head"><span>本房积分</span><span class="count">房间内累计</span></div>' +
           '<div class="score-table">' +
             scoreList.map(function (p) {
               return '<div class="srow"><span>' + esc(p.name) + '</span><span class="pts">' + p.score + '</span></div>';
@@ -1263,7 +1345,8 @@
 
   window.__sk = {
     get state() { return S; },
-    get ui() { return ui; }
+    get ui() { return ui; },
+    get profile() { return ui.profile; }
   };
 
   /* ------------------------------ 启动 ------------------------------ */
@@ -1278,6 +1361,9 @@
     connect();
   })();
 })();
+
+
+
 
 
 

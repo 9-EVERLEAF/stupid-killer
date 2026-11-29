@@ -188,6 +188,13 @@ async function main() {
     ok(wins.every((w) => w.document.querySelector('.announce')), '投票结果全屏播报');
     ok(state(host).game.result.votedId === state(boss).me.id, 'BOSS 被投出');
 
+    const civWinner = wins.find((w) => state(w).me.role === 'civ');
+    const profile = JSON.parse(civWinner.localStorage.getItem('sk-profile') || '{}');
+    ok(profile.total === 2, '平民胜利积分写入本机累计');
+    ok(!!profile.id, '生成了持久玩家 ID');
+    ok(wins.every((w) => w.document.body.textContent.includes('我的累计积分')), '结算页显示累计积分');
+    ok(wins.every((w) => w.document.body.textContent.includes('本房积分')), '房间积分与累计积分区分显示');
+
     click(host, '[data-act="nextRound"]');
     await waitFor(() => wins.every((w) => state(w).phase === 'reveal' && state(w).game.round === 2), '第二局发牌');
     ok(wins.every((w) => w.document.querySelector('.hidden-card')), '第二局身份卡重新盖上');
@@ -209,6 +216,7 @@ main().catch((err) => {
   console.error(err.stack);
   process.exitCode = 1;
 });
+
 
 
 

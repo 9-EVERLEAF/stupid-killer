@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 const http = require('http');
 const fs = require('fs');
@@ -290,6 +290,7 @@ function stateFor(room, p) {
       players,
       game: g
         ? {
+            id: g.id,
             round: g.round,
             required: g.required,
             kills: g.kills,
@@ -395,6 +396,7 @@ function beginGame(room) {
 
   room.phase = 'reveal';
   room.game = {
+    id: crypto.randomUUID(),
     round,
     required,
     shots: required + 1,
@@ -872,5 +874,6 @@ setInterval(() => {
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`笨蛋杀手 server listening on http://0.0.0.0:${PORT}`);
 });
+
 
 

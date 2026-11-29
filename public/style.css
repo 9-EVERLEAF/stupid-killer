@@ -797,3 +797,94 @@ h1, h2, h3, p { margin: 0; }
   color: var(--gold);
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------------- 多游戏 / 阿瓦隆 ---------------- */
+.gamepick {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.gcard {
+  text-align: left;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(246, 234, 210, .04);
+  color: var(--text);
+  cursor: pointer;
+  transition: .16s;
+}
+.gcard.on {
+  border-color: rgba(227, 192, 138, .8);
+  background: rgba(227, 192, 138, .1);
+  box-shadow: 0 0 0 1px rgba(227, 192, 138, .55);
+}
+.gcard b {
+  display: block;
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+.gcard span {
+  display: block;
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.quests {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.quest {
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(246, 234, 210, .04);
+  padding: 8px 4px;
+  text-align: center;
+}
+.quest b {
+  display: block;
+  font-size: 16px;
+  color: var(--paper);
+}
+.quest span {
+  display: block;
+  margin-top: 2px;
+  font-size: 8.5px;
+  color: var(--muted);
+}
+.quest.success {
+  border-color: rgba(111, 195, 160, .5);
+  background: rgba(111, 195, 160, .12);
+}
+.quest.fail {
+  border-color: rgba(217, 68, 56, .5);
+  background: rgba(217, 68, 56, .12);
+}
+.quest.current {
+  border-color: rgba(232, 192, 125, .7);
+  box-shadow: 0 0 0 1px rgba(232, 192, 125, .45);
+}
+
+.visionbox {
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px dashed rgba(42, 28, 18, .25);
+  background: rgba(255, 255, 255, .32);
+  font-size: 13px;
+  line-height: 1.85;
+  color: #4b3626;
+}
+.visionbox b { color: #211509; }
+
+.vote-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.rolecard.avalon::after {
+  display: none;
+}

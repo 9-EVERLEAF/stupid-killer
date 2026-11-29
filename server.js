@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 
 const http = require('http');
 const fs = require('fs');
@@ -6,6 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
 const { WebSocketServer } = require('ws');
+const avalon = require('./avalon');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -235,6 +236,7 @@ function voteCandidates(room) {
 }
 
 function stateFor(room, p) {
+  if (room.gameType === 'avalon') return avalon.stateFor(room, p);
   const g = room.game;
   const revealAll = room.phase === 'result';
 
@@ -262,6 +264,7 @@ function stateFor(room, p) {
       code: room.code,
       phase: room.phase,
       hostId: room.hostId,
+      gameType: 'killer',
       minPlayers: MIN_PLAYERS,
       maxPlayers: MAX_PLAYERS,
       me: p
@@ -529,7 +532,7 @@ function handleMessage(ws, raw) {
   try {
     switch (msg.type) {
       case 'create':
-        return handleCreate(ws, msg.name, msg.token);
+        return handleCreate(ws, msg.name, msg.token, msg.game);
       case 'join':
         return handleJoin(ws, msg.code, msg.name, msg.token);
       case 'reconnect':
@@ -538,6 +541,12 @@ function handleMessage(ws, raw) {
         return handleStart(ws);
       case 'ready':
         return handleReady(ws);
+      case 'avReady':
+      case 'avTeam':
+      case 'avVote':
+      case 'avQuest':
+      case 'avAssassinate':
+        return handleAvalon(ws, msg);
       case 'kill':
         return handleKill(ws, Number(msg.targetId));
       case 'vote':
@@ -557,15 +566,17 @@ function handleMessage(ws, raw) {
   }
 }
 
-function handleCreate(ws, rawName, token) {
+function handleCreate(ws, rawName, token, game) {
   const name = cleanName(rawName);
   if (!name) return fail(ws, '请输入昵称');
+  const gameType = game === 'avalon' ? 'avalon' : 'killer';
 
   const code = makeCode();
   const room = {
     code,
     hostId: 0,
     phase: 'lobby',
+    gameType,
     players: [],
     game: null,
     round: 0,
@@ -597,7 +608,10 @@ function handleJoin(ws, rawCode, rawName, token) {
   const room = rooms.get(code);
   if (!room) return fail(ws, '房间不存在，检查一下房间号');
   if (room.phase !== 'lobby') return fail(ws, '游戏已经开始了');
-  if (room.players.length >= MAX_PLAYERS) return fail(ws, '房间满了（最多 8 人）');
+  const maxPlayers = room.gameType === 'avalon' ? avalon.MAX_PLAYERS : MAX_PLAYERS;
+  if (room.players.length >= maxPlayers) {
+    return fail(ws, `房间满了（最多 ${maxPlayers} 人）`);
+  }
   if (room.players.some((p) => p.name === name)) return fail(ws, '这个昵称已经有人用了');
 
   const player = newPlayer(room, name);
@@ -638,11 +652,25 @@ function handleStart(ws) {
   const { room, player } = ref;
   if (room.hostId !== player.id) return fail(ws, '只有房主可以开始');
   if (room.phase !== 'lobby') return fail(ws, '现在不能开始');
-  if (room.players.length < MIN_PLAYERS) return fail(ws, `至少需要 ${MIN_PLAYERS} 人`);
-  if (room.players.length > MAX_PLAYERS) return fail(ws, `最多 ${MAX_PLAYERS} 人`);
+
+  const min = room.gameType === 'avalon' ? avalon.MIN_PLAYERS : MIN_PLAYERS;
+  const max = room.gameType === 'avalon' ? avalon.MAX_PLAYERS : MAX_PLAYERS;
+  if (room.players.length < min) return fail(ws, `至少需要 ${min} 人`);
+  if (room.players.length > max) return fail(ws, `最多 ${max} 人`);
   if (!room.players.every((p) => p.connected)) return fail(ws, '有玩家掉线了，等他们回来再开始');
 
-  beginGame(room);
+  if (room.gameType === 'avalon') avalon.begin(room);
+  else beginGame(room);
+  broadcast(room);
+}
+
+function handleAvalon(ws, msg) {
+  const ref = findRoomBySocket(ws);
+  if (!ref) return fail(ws, '你不在房间里');
+  const { room, player } = ref;
+  if (room.gameType !== 'avalon') return fail(ws, '这个房间不是阿瓦隆');
+  const err = avalon.handle(room, player, msg);
+  if (err) return fail(ws, err);
   broadcast(room);
 }
 
@@ -650,6 +678,7 @@ function handleReady(ws) {
   const ref = findRoomBySocket(ws);
   if (!ref) return fail(ws, '你不在房间里');
   const { room, player } = ref;
+  if (room.gameType !== 'killer') return fail(ws, '这个房间不是笨蛋杀手');
   if (room.phase !== 'reveal') return;
   player.ready = true;
 
@@ -747,6 +776,7 @@ function handleSkipOffline(ws) {
   if (!ref) return fail(ws, '你不在房间里');
   const { room, player } = ref;
   if (room.hostId !== player.id) return fail(ws, '只有房主可以操作');
+  if (room.gameType !== 'killer') return fail(ws, '阿瓦隆暂不支持跳过');
   if (room.phase !== 'voting' && room.phase !== 'reveal') return fail(ws, '现在不能跳过');
 
   if (room.phase === 'reveal') {
@@ -780,11 +810,14 @@ function handleNextRound(ws) {
   if (!ref) return fail(ws, '你不在房间里');
   const { room, player } = ref;
   if (room.hostId !== player.id) return fail(ws, '只有房主可以开始下一局');
-  if (room.phase !== 'result') return fail(ws, '这一局还没结束');
-  if (room.players.length < MIN_PLAYERS) return fail(ws, `至少需要 ${MIN_PLAYERS} 人`);
+  if (room.phase !== 'result' && room.phase !== 'avResult') return fail(ws, '这一局还没结束');
+
+  const min = room.gameType === 'avalon' ? avalon.MIN_PLAYERS : MIN_PLAYERS;
+  if (room.players.length < min) return fail(ws, `至少需要 ${min} 人`);
   if (!room.players.every((p) => p.connected)) return fail(ws, '有玩家掉线了');
 
-  beginGame(room);
+  if (room.gameType === 'avalon') avalon.begin(room);
+  else beginGame(room);
   broadcast(room);
 }
 
@@ -792,7 +825,7 @@ function handleLeave(ws) {
   const ref = findRoomBySocket(ws);
   if (!ref) return;
   const { room, player } = ref;
-  if (room.phase !== 'lobby' && room.phase !== 'result') {
+  if (room.phase !== 'lobby' && room.phase !== 'result' && room.phase !== 'avResult') {
     return fail(ws, '游戏进行中不能离开');
   }
   room.players = room.players.filter((p) => p.id !== player.id);

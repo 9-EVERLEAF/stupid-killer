@@ -40,7 +40,13 @@
     rulesOpen: false,
     roleOpen: false,
     announce: null,
-    profile: null
+    profile: null,
+    createGame: 'killer',
+    avRevealed: false,
+    avTeamPick: [],
+    avTarget: null,
+    avVoted: false,
+    avQuestSent: false
   };
 
   ui.profile = loadProfile();
@@ -116,7 +122,7 @@
   }
 
   function applyLifetimeScore(state) {
-    if (!state || state.phase !== 'result' || !state.game || !state.game.result) return;
+    if (!state || (state.phase !== 'result' && state.phase !== 'avResult') || !state.game || !state.game.result) return;
     var deltas = state.game.result.deltas || {};
     var delta = deltas[state.me.id] || 0;
     if (!delta) return;
@@ -127,7 +133,8 @@
 
     profile.applied[key] = 1;
     profile.total += delta;
-    profile.games.killer = (profile.games.killer || 0) + delta;
+    var gameKey = state.gameType === 'avalon' ? 'avalon' : 'killer';
+    profile.games[gameKey] = (profile.games[gameKey] || 0) + delta;
     profile.updatedAt = Date.now();
 
     var keys = Object.keys(profile.applied);
@@ -423,6 +430,20 @@
     }
     if (state.me && state.me.hasVoted) ui.voteSent = false;
     if (shotEvent) ui.killSent = false;
+
+    if (roundChanged) {
+      ui.avRevealed = false;
+      ui.avTeamPick = [];
+      ui.avTarget = null;
+      ui.avVoted = false;
+      ui.avQuestSent = false;
+    }
+    if (state.phase !== 'avTeam') ui.avTeamPick = [];
+    if (state.phase !== 'avAssassinate') ui.avTarget = null;
+    if (state.phase !== 'avVote') ui.avVoted = false;
+    if (state.phase !== 'avQuest') ui.avQuestSent = false;
+    if (state.me && state.me.hasVoted) ui.avVoted = false;
+    if (state.me && state.me.hasQuestVoted) ui.avQuestSent = false;
     if (state.phase !== 'reveal' && state.phase !== 'hunting' && state.phase !== 'voting') {
       ui.roleOpen = false;
     }
@@ -554,14 +575,28 @@
   }
 
   function viewByPhase() {
+    if (S.phase === 'lobby') return viewLobby();
+    if (S.gameType === 'avalon') return window.AVALON.view(avalonCtx());
     switch (S.phase) {
-      case 'lobby': return viewLobby();
       case 'reveal': return viewReveal();
       case 'hunting': return viewHunting();
       case 'voting': return viewVoting();
       case 'result': return viewResult();
       default: return viewLobby();
     }
+  }
+
+  function avalonCtx() {
+    return {
+      S: S,
+      ui: ui,
+      esc: esc,
+      playerById: playerById,
+      net: net,
+      render: render,
+      toast: toast,
+      topbar: topbar
+    };
   }
 
   function screenOpen() {
@@ -589,8 +624,11 @@
   function profileCard() {
     var profile = ui.profile || { total: 0, games: {} };
     var total = profile.total || 0;
-    var sub = total > 0
-      ? '笨蛋杀手 ' + (profile.games.killer || 0) + ' 分 · 保存在这台手机'
+    var parts = [];
+    if (profile.games && profile.games.killer) parts.push('笨蛋杀手 ' + profile.games.killer + ' 分');
+    if (profile.games && profile.games.avalon) parts.push('阿瓦隆 ' + profile.games.avalon + ' 分');
+    var sub = parts.length
+      ? parts.join(' · ') + ' · 保存在这台手机'
       : '还没有积分，开一局吧 · 保存在这台手机';
     return '' +
       '<div class="profile">' +
@@ -604,13 +642,23 @@
 
   function viewHome() {
     var join = ui.mode === 'join';
+    var gamePick = join ? '' :
+      '<div class="gamepick">' +
+        '<button class="gcard' + (ui.createGame === 'killer' ? ' on' : '') + '" data-act="game" data-game="killer">' +
+          '<b>笨蛋杀手</b><span>6–8 人<br>身份 · 猎杀 · 投票</span>' +
+        '</button>' +
+        '<button class="gcard' + (ui.createGame === 'avalon' ? ' on' : '') + '" data-act="game" data-game="avalon">' +
+          '<b>阿瓦隆</b><span>5–10 人<br>组队 · 任务 · 刺杀</span>' +
+        '</button>' +
+      '</div>';
+
     return '' +
       '<div class="screen home">' +
         profileCard() +
         '<div class="hero">' +
-          '<div class="stamp"><span>杀</span></div>' +
-          '<h1 class="title">笨蛋杀手</h1>' +
-          '<p class="sub">6–8 人 · 一人一台手机 · 找出 BOSS</p>' +
+          '<div class="stamp"><span>局</span></div>' +
+          '<h1 class="title">桌游局</h1>' +
+          '<p class="sub">笨蛋杀手 · 阿瓦隆 · 一台手机就能玩</p>' +
         '</div>' +
         '<div class="panel">' +
           '<div>' +
@@ -621,16 +669,18 @@
             '<button class="' + (!join ? 'on' : '') + '" data-act="mode" data-mode="create">创建房间</button>' +
             '<button class="' + (join ? 'on' : '') + '" data-act="mode" data-mode="join">加入房间</button>' +
           '</div>' +
+          gamePick +
           (join
             ? '<input class="input code-input" id="codeInput" inputmode="numeric" maxlength="4" value="' + esc(ui.code) + '" placeholder="0000" aria-label="房间号">'
             : '') +
-          '<button class="btn primary xl" data-act="enter">' + (join ? '加入房间' : '创建并进入') + '</button>' +
+          '<button class="btn primary xl" data-act="enter">' +
+            (join ? '加入房间' : '创建' + (ui.createGame === 'avalon' ? '阿瓦隆' : '笨蛋杀手') + '房间') +
+          '</button>' +
         '</div>' +
         '<div class="spacer"></div>' +
         '<div class="center"><button class="link" data-act="rules">怎么玩？</button></div>' +
       '</div>';
   }
-
   /* ------------------------------ 大厅 ------------------------------ */
 
   function viewLobby() {
@@ -655,9 +705,9 @@
 
     return '' +
       '<div class="screen">' +
-        topbar('等待开局') +
+        topbar(gameName(S.gameType) + ' · 等待开局') +
         '<div class="panel">' +
-          '<div class="panel-head"><span>玩家</span><span class="count">' + n + ' / ' + S.maxPlayers + '</span></div>' +
+          '<div class="panel-head"><span>' + gameName(S.gameType) + ' · 玩家</span><span class="count">' + n + ' / ' + S.maxPlayers + '</span></div>' +
           '<div class="players">' + rows + '</div>' +
         '</div>' +
         '<div class="notice-box">把房间号 <b>' + S.code + '</b> 和链接发给朋友，凑满 ' + S.minPlayers + ' 人就能开始。</div>' +
@@ -670,6 +720,10 @@
           : '<div class="wait">等待房主开始</div>') +
         '<div class="center"><button class="link" data-act="leave">离开房间</button></div>' +
       '</div>';
+  }
+
+  function gameName(type) {
+    return type === 'avalon' ? '阿瓦隆' : '笨蛋杀手';
   }
 
   function topbar(phaseLabel) {
@@ -1071,7 +1125,49 @@
 
   /* ------------------------------ 弹层 ------------------------------ */
 
+  function rulesGame() {
+    return (S && S.gameType) || ui.createGame || 'killer';
+  }
+
   function viewRules() {
+    return rulesGame() === 'avalon' ? viewAvalonRules() : viewKillerRules();
+  }
+
+  function viewAvalonRules() {
+    return '' +
+      '<div class="mask" data-act="closeMask">' +
+        '<div class="sheet rules">' +
+          '<h3>阿瓦隆 · 玩法</h3>' +
+          '<p class="sub2">5–10 人，无主持人。网站发身份、组队、投票、判定胜负，大家线下讨论。</p>' +
+          '<h4>身份</h4>' +
+          '<p>好人：梅林、派西维尔、忠臣；坏人：刺客、莫甘娜、莫德雷德（7 人起）、爪牙（10 人）。</p>' +
+          '<h4>视野</h4>' +
+          '<ul>' +
+            '<li>梅林看见所有坏人，但看不见莫德雷德。</li>' +
+            '<li>派西维尔看见梅林和莫甘娜，分不清谁是谁。</li>' +
+            '<li>所有坏人互相看见队友；忠臣没有视野。</li>' +
+          '</ul>' +
+          '<h4>流程</h4>' +
+          '<ul>' +
+            '<li>随机队长，队长提名任务人数，全体投票；同意超过半数才发车。</li>' +
+            '<li>同一任务连续 5 次流车，坏人直接获胜。</li>' +
+            '<li>只有上车的人出任务牌：好人只能成功，坏人可成功或失败；只公布任务成败。</li>' +
+            '<li>7–10 人第 4 轮需要 2 张失败牌才算失败。</li>' +
+          '</ul>' +
+          '<h4>任务人数</h4>' +
+          '<p>5 人 2/3/2/3/3；6 人 2/3/4/3/4；7 人 2/3/3/4/4；8 人 3/4/3/4/4；9–10 人 3/4/4/5/5。</p>' +
+          '<h4>胜负</h4>' +
+          '<ul>' +
+            '<li>坏人完成 3 次破坏 → 坏人胜。</li>' +
+            '<li>好人完成 3 次任务 → 刺客刺杀；刺中梅林坏人胜，否则好人胜。</li>' +
+          '</ul>' +
+          '<div class="note">出任务牌是匿名的，网站只公布任务成功或失败，不会暴露谁投了失败。</div>' +
+          '<button class="btn primary xl" data-act="closeSheet">知道了</button>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function viewKillerRules() {
     return '' +
       '<div class="mask" data-act="closeMask">' +
         '<div class="sheet rules">' +
@@ -1158,7 +1254,7 @@
       keepAwake();
 
       if (ui.mode === 'create') {
-        net({ type: 'create', name: name });
+        net({ type: 'create', name: name, game: ui.createGame });
       } else {
         var codeEl = document.getElementById('codeInput');
         var code = (codeEl ? codeEl.value : ui.code).replace(/\D/g, '');
@@ -1166,6 +1262,11 @@
         ui.code = code;
         net({ type: 'join', code: code, name: name });
       }
+    },
+
+    game: function (el) {
+      ui.createGame = el.dataset.game === 'avalon' ? 'avalon' : 'killer';
+      render();
     },
 
     rules: function () {
@@ -1317,7 +1418,13 @@
     if (!el) return;
     var act = el.dataset.act;
     var fn = ACTIONS[act];
-    if (!fn) return;
+    if (!fn) {
+      if (window.AVALON && act.indexOf('av') === 0) {
+        e.preventDefault();
+        window.AVALON.action(avalonCtx(), act, el);
+      }
+      return;
+    }
     e.preventDefault();
     fn(el, e);
   });
@@ -1361,6 +1468,13 @@
     connect();
   })();
 })();
+
+
+
+
+
+
+
 
 
 

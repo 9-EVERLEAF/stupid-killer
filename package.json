@@ -1,13 +1,14 @@
-﻿{
+{
   "name": "stupid-killer",
   "version": "1.0.0",
   "private": true,
-  "description": "笨蛋杀手 · 6-8 人联机社交推理游戏",
+  "description": "桌游局 · 笨蛋杀手 + 阿瓦隆，5-10 人联机桌游",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/e2e.mjs && node test/edge.mjs && node test/fairness.mjs && node test/profile.mjs",
-    "test:client": "node test/client.mjs"
+    "test": "node test/e2e.mjs && node test/edge.mjs && node test/fairness.mjs && node test/profile.mjs && node test/avalon.mjs",
+    "test:client": "node test/client.mjs && node test/avalon-client.mjs",
+    "test:avalon": "node test/avalon-client.mjs"
   },
   "engines": {
     "node": ">=20"

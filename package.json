@@ -6,7 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/e2e.mjs && node test/edge.mjs",
+    "test": "node test/e2e.mjs && node test/edge.mjs && node test/fairness.mjs",
     "test:client": "node test/client.mjs"
   },
   "engines": {
@@ -19,4 +19,5 @@
     "jsdom": "^31.0.1"
   }
 }
+
 

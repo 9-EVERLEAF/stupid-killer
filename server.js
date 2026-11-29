@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 
 const http = require('http');
 const fs = require('fs');
@@ -73,6 +73,20 @@ function shuffle(list) {
   return arr;
 }
 
+function weightedPick(list, weightFn, excludeIds) {
+  const excluded = excludeIds || [];
+  const pool = list.filter((p) => excluded.indexOf(p.id) < 0);
+  if (!pool.length) return null;
+  const weights = pool.map((p) => Math.max(0.001, weightFn(p)));
+  const total = weights.reduce((a, b) => a + b, 0);
+  let r = Math.random() * total;
+  for (let i = 0; i < pool.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return pool[i];
+  }
+  return pool[pool.length - 1];
+}
+
 function makeCode() {
   for (let i = 0; i < 800; i++) {
     const code = String(1000 + randInt(9000));
@@ -121,7 +135,13 @@ function newPlayer(room, name) {
     score: 0,
     ready: false,
     connected: true,
-    ws: null
+    ws: null,
+    bossCount: 0,
+    killerCount: 0,
+    targetCount: 0,
+    dryRounds: 0,
+    lastSpecialRound: 0,
+    lastTargetRound: 0
   };
 }
 
@@ -307,28 +327,75 @@ function findRoomBySocket(ws) {
 /* --------------------------------- 游戏流程 -------------------------------- */
 
 function pickTarget(room) {
-  const pool = room.players.filter((p) => p.alive && p.role === 'civ');
-  if (!pool.length) return null;
-  return pick(pool).id;
+  const g = room.game;
+  const civs = room.players.filter((p) => p.alive && p.role === 'civ');
+  if (!civs.length) return null;
+
+  let pool = civs.filter((p) => g.targetHistory.indexOf(p.id) < 0);
+  if (!pool.length) pool = civs;
+
+  const target = weightedPick(pool, (p) => {
+    let w = 1 / (1 + p.targetCount * 1.1);
+    if (p.lastTargetRound === room.round - 1) w *= 0.4;
+    if (p.targetCount === 0) w *= 1.5;
+    return w;
+  });
+  if (!target) return null;
+
+  target.targetCount += 1;
+  target.lastTargetRound = room.round;
+  g.targetHistory.push(target.id);
+  return target.id;
+}
+
+function specialWeight(p, kind, round) {
+  const count = kind === 'boss' ? p.bossCount : p.killerCount;
+  let w = 1 / (1 + count * 1.2);
+  w *= 1 + (p.dryRounds || 0) * 1.1;
+  if (p.lastSpecialRound === round - 1) w *= 0.3;
+  return w;
 }
 
 function beginGame(room) {
   const n = room.players.length;
   const required = n - 5;
-  const ids = shuffle(room.players.map((p) => p.id));
-  const bossId = ids[0];
-  const killerId = ids[1];
-
-  room.players.forEach((p) => {
-    p.role = p.id === bossId ? 'boss' : p.id === killerId ? 'killer' : 'civ';
-    p.alive = true;
-    p.ready = false;
-  });
 
   room.round += 1;
+  const round = room.round;
+
+  const forced = room.players
+    .filter((p) => (p.dryRounds || 0) >= 2)
+    .sort((a, b) => (b.dryRounds || 0) - (a.dryRounds || 0));
+
+  let boss = forced[0] || null;
+  let killer = forced[1] || null;
+
+  if (!boss) {
+    boss = weightedPick(room.players, (p) => specialWeight(p, 'boss', round));
+  }
+  if (!killer) {
+    killer = weightedPick(
+      room.players,
+      (p) => specialWeight(p, 'killer', round),
+      boss ? [boss.id] : []
+    );
+  }
+
+  room.players.forEach((p) => {
+    p.role = p.id === boss.id ? 'boss' : p.id === killer.id ? 'killer' : 'civ';
+    p.alive = true;
+    p.ready = false;
+    if (p.id === boss.id || p.id === killer.id) p.dryRounds = 0;
+    else p.dryRounds = (p.dryRounds || 0) + 1;
+  });
+  boss.bossCount += 1;
+  boss.lastSpecialRound = round;
+  killer.killerCount += 1;
+  killer.lastSpecialRound = round;
+
   room.phase = 'reveal';
   room.game = {
-    round: room.round,
+    round,
     required,
     shots: required + 1,
     shotsLeft: required + 1,
@@ -340,6 +407,7 @@ function beginGame(room) {
     action: pick(ACTIONS),
     log: [],
     lastShot: null,
+    targetHistory: [],
     result: null
   };
   room.game.targetId = pickTarget(room);

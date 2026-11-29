@@ -209,10 +209,14 @@
   function announce(kind, icon, kicker, name, sub) {
     ui.announce = { kind: kind, icon: icon, kicker: kicker, name: name, sub: sub };
     clearTimeout(announceTimer);
-    announceTimer = setTimeout(function () {
-      ui.announce = null;
-      render();
-    }, 2900);
+    announceTimer = setTimeout(clearAnnounce, 2400);
+  }
+
+  function clearAnnounce() {
+    ui.announce = null;
+    clearTimeout(announceTimer);
+    var el = app.querySelector('.announce');
+    if (el) el.remove();
   }
 
   document.addEventListener('pointerdown', function () {
@@ -275,8 +279,7 @@
     }
 
     if (msg.type === 'left') {
-      ui.announce = null;
-      clearTimeout(announceTimer);
+      clearAnnounce();
       saved = null;
       saveSession(null);
       S = null;
@@ -341,8 +344,7 @@
 
     if (state.phase === 'reveal' && roundChanged) {
       ui.revealed = false;
-      ui.announce = null;
-      clearTimeout(announceTimer);
+      clearAnnounce();
     }
     if (roundChanged) {
       lastRound = state.game.round;
@@ -364,6 +366,20 @@
 
     if (prevPhase !== state.phase) {
       ui.roleOpen = false;
+    }
+
+    var voteProgressOnly =
+      prev && prev.phase === 'voting' && state.phase === 'voting' &&
+      prev.game && state.game &&
+      prev.game.voteRound === state.game.voteRound &&
+      prev.me && state.me &&
+      prev.me.hasVoted === state.me.hasVoted &&
+      prev.game.votedCount !== state.game.votedCount &&
+      sameRoster(prev.players, state.players);
+
+    if (voteProgressOnly) {
+      updateVoteProgress(state);
+      return;
     }
 
     var latest = state.game && state.game.log && state.game.log.length
@@ -417,6 +433,32 @@
       var tp = (state.players || []).find(function (p) { return p.id === newTargetId; });
       toast('新目标：' + (tp ? tp.name : newTargetId + ' 号'));
       vibrate(30);
+    }
+  }
+
+  function sameRoster(a, b) {
+    if (!a || !b || a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].id !== b[i].id || a[i].alive !== b[i].alive || a[i].connected !== b[i].connected) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function updateVoteProgress(state) {
+    var g = state.game;
+    var count = document.getElementById('voteCount');
+    if (count) count.textContent = '已投 ' + g.votedCount + ' / ' + g.voterCount;
+    var wait = document.getElementById('waitCount');
+    if (wait) wait.textContent = g.votedCount + ' / ' + g.voterCount;
+    var dots = document.getElementById('voteDots');
+    if (dots) {
+      var html = '';
+      for (var i = 0; i < g.voterCount; i++) {
+        html += '<i class="' + (i < g.votedCount ? 'on' : '') + '"></i>';
+      }
+      dots.innerHTML = html;
     }
   }
 
@@ -815,7 +857,7 @@
         '<div class="panel center">' +
           '<div style="font-size:34px">🗳️</div>' +
           '<p style="font-size:14px">' + (me.hasVoted ? '你的票已经投出' : '正在提交你的票') + '</p>' +
-          '<p style="font-size:12px;color:var(--muted)">' + (me.hasVoted ? '等待其他玩家 · ' + g.votedCount + ' / ' + g.voterCount : '马上就好') + '</p>' +
+          '<p style="font-size:12px;color:var(--muted)">' + (me.hasVoted ? '等待其他玩家 · <span id="waitCount">' + g.votedCount + ' / ' + g.voterCount + '</span>' : '马上就好') + '</p>' +
         '</div>';
     } else {
       body = '' +
@@ -853,7 +895,7 @@
     for (var i = 0; i < total; i++) {
       dots += '<i class="' + (i < done ? 'on' : '') + '"></i>';
     }
-    return '<div class="progress"><span>已投 ' + done + ' / ' + total + '</span><span class="dots">' + dots + '</span></div>';
+    return '<div class="progress"><span id="voteCount">已投 ' + done + ' / ' + total + '</span><span class="dots" id="voteDots">' + dots + '</span></div>';
   }
 
   /* ------------------------------ 结果 ------------------------------ */
@@ -936,11 +978,12 @@
   function viewAnnounce() {
     var a = ui.announce;
     return '' +
-      '<div class="announce ' + a.kind + '">' +
+      '<div class="announce ' + a.kind + '" data-act="dismissAnnounce">' +
         '<div class="ann-icon">' + a.icon + '</div>' +
         '<div class="ann-kicker">' + esc(a.kicker) + '</div>' +
         '<div class="ann-name">' + esc(a.name) + '</div>' +
         '<div class="ann-sub">' + esc(a.sub) + '</div>' +
+        '<div class="ann-tip">轻触继续</div>' +
       '</div>';
   }
 
@@ -1113,6 +1156,10 @@
       render();
     },
 
+    dismissAnnounce: function () {
+      clearAnnounce();
+    },
+
     copy: function () {
       var link = location.origin + '/?room=' + S.code;
       copyText(link);
@@ -1229,6 +1276,8 @@
     connect();
   })();
 })();
+
+
 
 
 

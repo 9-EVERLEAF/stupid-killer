@@ -152,12 +152,16 @@ async function main() {
 
     await waitFor(() => wins.every((w) => state(w).phase === 'voting'), '击杀后进入投票');
     ok(wins.every((w) => w.document.querySelector('.announce.hit')), '击杀成功出现全屏播报');
+    click(killer, '.announce.hit');
+    await waitFor(() => !killer.document.querySelector('.announce'), '点击关闭击杀播报');
+    ok(true, '击杀播报可点击关闭');
     ok(wins.every((w) => w.document.querySelector('[data-act="toggleMute"]')), '每个页面都有静音按钮');
     ok(wins.every((w) => w.document.body.textContent.includes('投票放逐 BOSS') || w.document.body.textContent.includes('没有投票权')), '投票界面渲染');
 
     const voters = wins.filter((w) => state(w).me.canVote);
     ok(voters.length === 4, '4 名投票人');
-    for (const v of voters) {
+
+    const castVote = (v) => {
       if (v === boss) {
         const aliveCiv = wins.find((w) => state(w).me.alive && state(w).me.role === 'civ' && w !== boss);
         click(v, `[data-act="pickVote"][data-id="${state(aliveCiv).me.id}"]`);
@@ -165,7 +169,17 @@ async function main() {
         click(v, `[data-act="pickVote"][data-id="${state(boss).me.id}"]`);
       }
       click(v, '[data-act="confirmVote"]');
-    }
+    };
+
+    castVote(voters[0]);
+    await waitFor(() => {
+      const observer = wins.find((w) => state(w).me.canVote && !state(w).me.hasVoted);
+      const el = observer && observer.document.getElementById('voteCount');
+      return el && el.textContent.includes('1 / 4');
+    }, '投票进度增量更新');
+    ok(true, '投票进度不整页刷新也能更新');
+
+    voters.slice(1).forEach(castVote);
 
     await waitFor(() => wins.every((w) => state(w).phase === 'result'), '出结果');
     ok(wins.every((w) => w.document.body.textContent.includes('平民胜利')), '页面显示平民胜利');
@@ -195,6 +209,7 @@ main().catch((err) => {
   console.error(err.stack);
   process.exitCode = 1;
 });
+
 
 
 

@@ -194,6 +194,8 @@ async function main() {
     ok(!!profile.id, '生成了持久玩家 ID');
     ok(wins.every((w) => w.document.body.textContent.includes('我的累计积分')), '结算页显示累计积分');
     ok(wins.every((w) => w.document.body.textContent.includes('本房积分')), '房间积分与累计积分区分显示');
+    await sleep(400);
+    ok(host.document.querySelector('.party'), '结算有撒花特效');
 
     click(host, '[data-act="nextRound"]');
     await waitFor(() => wins.every((w) => state(w).phase === 'reveal' && state(w).game.round === 2), '第二局发牌');
@@ -216,6 +218,7 @@ main().catch((err) => {
   console.error(err.stack);
   process.exitCode = 1;
 });
+
 
 
 

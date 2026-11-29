@@ -22,6 +22,7 @@
   var saved = loadSession();
   var lastRound = null;
   var lastRenderedPhase = null;
+  var lastPartyGame = null;
   var awaitingReconnect = false;
   var lastLogId = null;
   var toastTimer = null;
@@ -412,6 +413,14 @@
     ui.booting = false;
     applyLifetimeScore(state);
 
+    if (
+      (state.phase === 'result' || state.phase === 'avResult') &&
+      state.game && state.game.id && lastPartyGame !== state.game.id
+    ) {
+      lastPartyGame = state.game.id;
+      setTimeout(party, 160);
+    }
+
     if (state.phase === 'reveal' && roundChanged) {
       ui.revealed = false;
       clearAnnounce();
@@ -640,6 +649,38 @@
       '</div>';
   }
 
+  function pawField() {
+    var icons = ['🐾', '✨', '🐟', '🦴', '⭐'];
+    var html = '';
+    for (var i = 0; i < 7; i++) {
+      html += '<i style="left:' + (4 + Math.random() * 90).toFixed(1) + '%;top:' +
+        (18 + Math.random() * 62).toFixed(1) + '%;font-size:' +
+        (12 + Math.random() * 10).toFixed(0) + 'px;animation-delay:' +
+        (Math.random() * 7).toFixed(1) + 's">' + icons[i % icons.length] + '</i>';
+    }
+    return '<div class="paw-field">' + html + '</div>';
+  }
+
+  function party() {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var icons = ['🐱', '🐶', '🐾', '✨', '🎉', '⭐'];
+    var layer = document.createElement('div');
+    layer.className = 'party';
+    for (var i = 0; i < 26; i++) {
+      var s = document.createElement('i');
+      s.textContent = icons[Math.floor(Math.random() * icons.length)];
+      s.style.left = (Math.random() * 100).toFixed(1) + '%';
+      s.style.animationDelay = (Math.random() * 0.7).toFixed(2) + 's';
+      s.style.animationDuration = (2.2 + Math.random() * 1.6).toFixed(2) + 's';
+      s.style.fontSize = (13 + Math.random() * 10).toFixed(0) + 'px';
+      layer.appendChild(s);
+    }
+    document.body.appendChild(layer);
+    setTimeout(function () {
+      if (layer.parentNode) layer.parentNode.removeChild(layer);
+    }, 4600);
+  }
+
   function viewHome() {
     var join = ui.mode === 'join';
     var gamePick = join ? '' :
@@ -654,8 +695,11 @@
 
     return '' +
       '<div class="screen home">' +
+        pawField() +
         profileCard() +
         '<div class="hero">' +
+          '<div class="pet pet-cat">🐱</div>' +
+          '<div class="pet pet-dog">🐶</div>' +
           '<div class="stamp"><span>局</span></div>' +
           '<h1 class="title">桌游局</h1>' +
           '<p class="sub">笨蛋杀手 · 阿瓦隆 · 一台手机就能玩</p>' +
@@ -1468,6 +1512,8 @@
     connect();
   })();
 })();
+
+
 
 
 

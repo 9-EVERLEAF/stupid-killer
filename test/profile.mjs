@@ -66,6 +66,8 @@ async function main() {
     ok(!!num, '首页有累计积分卡片');
     ok(num.textContent.trim() === '9', '首页显示本机累计 9 分');
     ok(win.document.body.textContent.includes('我的累计积分'), '首页有累计积分标题');
+    ok(win.document.querySelector('.pet-cat') && win.document.querySelector('.pet-dog'), '首页有小猫小狗');
+    ok(win.document.querySelector('.paw-field'), '首页有漂浮装饰');
 
     const input = win.document.getElementById('nameInput');
     input.value = '积分测试';
@@ -94,6 +96,7 @@ main()
     console.error(err.stack);
     process.exit(1);
   });
+
 
 
 

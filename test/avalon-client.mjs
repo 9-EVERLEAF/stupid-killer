@@ -127,6 +127,16 @@ async function main() {
       }
       click(leader, '[data-act="avSubmitTeam"]');
       await waitFor(() => wins.every((w) => state(w).phase === 'avVote'), '进入投票');
+      if (q === 0) {
+        ok(
+          wins.every((w) => {
+            const yes = w.document.querySelector('[data-act="avVote"][data-approve="1"]');
+            const no = w.document.querySelector('[data-act="avVote"][data-approve="0"]');
+            return yes && no && yes.classList.contains('heal') && no.classList.contains('danger');
+          }),
+          '同意/反对按钮有明确的颜色样式'
+        );
+      }
 
       for (const w of wins) {
         click(w, '[data-act="avVote"][data-approve="1"]');
@@ -182,5 +192,6 @@ main()
     console.error(err.stack);
     process.exit(1);
   });
+
 
 

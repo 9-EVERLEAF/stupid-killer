@@ -211,8 +211,8 @@
           '<div class="panel-head" style="justify-content:center">队伍已提交，请投票</div>' +
           '<div class="rchips" style="justify-content:center">' + team + '</div>' +
           '<div class="vote-actions">' +
-            '<button class="btn primary" data-act="avVote" data-approve="1">同意发车</button>' +
-            '<button class="btn ghost" data-act="avVote" data-approve="0">反对</button>' +
+            '<button class="btn heal" data-act="avVote" data-approve="1">同意发车</button>' +
+            '<button class="btn danger" data-act="avVote" data-approve="0">反对</button>' +
           '</div>' +
           '<p class="hint">同意票超过半数才能发车</p>' +
         '</div>';
@@ -447,4 +447,5 @@
 
   window.AVALON = { view: view, action: action, ROLES: ROLES };
 })();
+
 
